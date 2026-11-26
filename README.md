@@ -82,13 +82,13 @@ Mission Control (MRI VR) can record data related to head stillness training duri
 - **feedback** – indicates the state of stillness (*Correct*), loss of stillness (*Incorrect*), or a successful trajectory adjustment (*TrajectoryCorrected*).
 
 The output file is saved in the headset at:
-/sdcard/Android/data/com.douglasresearch.missioncontrol/files/
+/sdcard/Android/data/com.dakoure.missioncontrol/files/
 
 
 You can retrieve the data from the headset using the **ADB** tool. After connecting the headset via USB and accepting the debugging prompt, run:
 
 ```bash
-adb pull /sdcard/Android/data/com.douglasresearch.missioncontrol/files/ .
+adb pull /sdcard/Android/data/com.dakoure.missioncontrol/files/ .
 ```
 
 Here, . refers to the destination folder on your local machine where the data will be copied.
