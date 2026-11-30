@@ -49,9 +49,6 @@ public class MoonMovement : MonoBehaviour
     [Tooltip("Reference to the target collider GameObject to scale proportionally.")]
     [SerializeField] private GameObject targetCollider;
 
-    [Tooltip("Base size multiplier for the collider’s visual scale.")]
-    [SerializeField] private float targetBaseVisualSize = 0.01f;
-
     [Header("Events")]
     [Tooltip("Event invoked when the moon finishes its movement.")]
     [SerializeField] UnityEvent OnFinishPlayback;
@@ -59,6 +56,10 @@ public class MoonMovement : MonoBehaviour
     private float startTime;
 
     private bool isMoving = false;
+
+    private HandleReticleCollision motionDetection;
+    private Vector3 initialHeadPosition;
+    private Vector3? initialTargetScale;
 
     // -------------------------------
     // Public Methods
@@ -72,6 +73,10 @@ public class MoonMovement : MonoBehaviour
         startPosition = moonStartPosition.position;
         transform.position = startPosition;
         transform.localScale = startScale;
+
+        // Restore the target size used in the tutorial
+        if (initialTargetScale.HasValue)
+            targetCollider.transform.localScale = initialTargetScale.Value;
     }
 
     /// <summary>
@@ -85,6 +90,10 @@ public class MoonMovement : MonoBehaviour
         transform.position = startPosition;
         transform.localScale = startScale;
         //targetCollider.transform.localScale = startTargetColliderScale;
+
+        motionDetection = FindFirstObjectByType<HandleReticleCollision>(FindObjectsInactive.Include);
+        initialHeadPosition = Camera.main.transform.position;
+        initialTargetScale ??= targetCollider.transform.localScale;
 
         startTime = Time.time;
         isMoving = true;
@@ -138,15 +147,15 @@ public class MoonMovement : MonoBehaviour
             Vector3 scale = Vector3.Lerp(startScale, endScale, t);
             transform.localScale = scale;
 
-            // 4. Inverse-scaling of target collider to maintain visual size
-            float inverseScaleFactor = 1f / transform.localScale.x;
+            // 4. Scale the target with its distance so that its apparent radius
+            // always matches the head rotation tolerance
+            Transform target = targetCollider.transform;
+            float targetDistance = Vector3.Distance(initialHeadPosition, target.position);
+            float targetDiameter = 2f * targetDistance * Mathf.Tan(motionDetection.MaxRotation * Mathf.Deg2Rad);
+            float targetScale = targetDiameter / target.parent.lossyScale.x;
             const float fixedY = 0.0015f;
 
-            targetCollider.transform.localScale = new Vector3(
-                inverseScaleFactor * targetBaseVisualSize,
-                fixedY,
-                inverseScaleFactor * targetBaseVisualSize
-            );
+            target.localScale = new Vector3(targetScale, fixedY, targetScale);
 
             // 5. Gradually reduce rotation speed
             float rotationSpeed = Mathf.Lerp(startRotationSpeed, 0f, t);
@@ -157,6 +166,23 @@ public class MoonMovement : MonoBehaviour
                 OnFinish();
             }
         }
+        /*
+        if (Time.frameCount % 60 == 0)
+        {
+            Collider col = targetCollider.GetComponent<Collider>();
+
+            float distance = Vector3.Distance(
+                Camera.main.transform.position,
+                col.bounds.center
+            );
+
+            Debug.Log(
+                $"Distance: {distance:F6} | " +
+                $"Collider size: {col.bounds.size.ToString("F6")} | " +
+                $"World scale: {col.transform.lossyScale.ToString("F6")}"
+            );
+        }
+        */
     }
 
     /// <summary>

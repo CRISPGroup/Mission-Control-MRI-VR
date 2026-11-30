@@ -34,6 +34,16 @@ public class HandleReticleCollision : MonoBehaviour
     [Tooltip("Material applied when the reticle is not aligned with the target.")]
     [SerializeField] private Material IncorrectFeedbackMaterial;
 
+    [Header("Moon Simulation Head Motion Tolerances")]
+    [Tooltip("Maximum sideways head movement from the starting position, in millimeters.")]
+    [SerializeField, Min(0f)] private float maxLateralTranslationMm = 3.23f;
+
+    [Tooltip("Maximum head rotation from the starting orientation, in degrees. Also sets the apparent radius of the displayed target.")]
+    [SerializeField, Min(0f)] private float maxRotation = 0.21f;
+
+    /// <summary>Maximum head rotation during the Moon simulation, in degrees.</summary>
+    public float MaxRotation => maxRotation;
+
     [Header("Logging (Optional)")]
     [Tooltip("Reference to the FeedbackLogger component used for recording events/data.")]
     public FeedbackLogger feedbackLogger;
@@ -54,6 +64,12 @@ public class HandleReticleCollision : MonoBehaviour
     private bool isCorrectFeedbackActive = false;
     private bool isIncorrectFeedbackActive = false;
     private bool hasAudioFeedback = true;
+
+    // Moon simulation: head pose captured at its start, used as a fixed reference
+    private bool isMotionDetectionActive = false;
+    private Vector3 referencePosition;
+    private Vector3 referenceForward;
+    private bool? wasWithinTolerance;
 
     /// <summary>
     /// Enables or disables audio feedback events.
@@ -94,6 +110,50 @@ public class HandleReticleCollision : MonoBehaviour
         // Subscribe to interaction events
         rayInteractor.hoverEntered.AddListener(OnInteractorHoverEntered);
         rayInteractor.hoverExited.AddListener(OnInteractorHoverExited);
+
+        // Audio feedback is off during the tutorial (hover-based detection)
+        // and on when the Moon simulation starts (fixed reference detection).
+        isMotionDetectionActive = hasAudioFeedback;
+        if (isMotionDetectionActive)
+        {
+            // The ray is attached to the head and has just been aimed at the target
+            referencePosition = rayInteractor.transform.position;
+            referenceForward = rayInteractor.transform.forward;
+            wasWithinTolerance = null;
+        }
+    }
+
+    /// <summary>
+    /// During the Moon simulation, triggers feedback whenever the head
+    /// leaves or returns to the tolerance around the reference pose.
+    /// </summary>
+    private void Update()
+    {
+        if (!isMotionDetectionActive) return;
+
+        Transform head = rayInteractor.transform;
+        bool isWithinTolerance = IsWithinTolerance(head.position, head.forward);
+        if (isWithinTolerance == wasWithinTolerance) return;
+
+        wasWithinTolerance = isWithinTolerance;
+        if (isWithinTolerance) HandleCorrectFeedback();
+        else HandleIncorrectFeedback();
+    }
+
+    /// <summary>
+    /// Compares a head pose with the reference pose. As with the ray, movement along
+    /// the viewing axis and roll around it are ignored.
+    /// </summary>
+    private bool IsWithinTolerance(Vector3 position, Vector3 forward)
+    {
+        float lateralTranslation = Vector3.ProjectOnPlane(position - referencePosition, referenceForward).magnitude;
+
+        // Atan2 is more precise than Vector3.Angle for such small angles
+        float rotation = Mathf.Atan2(
+            Vector3.Cross(referenceForward, forward).magnitude,
+            Vector3.Dot(referenceForward, forward)) * Mathf.Rad2Deg;
+
+        return lateralTranslation * 1000f <= maxLateralTranslationMm && rotation <= maxRotation;
     }
 
     /// <summary>
@@ -102,6 +162,8 @@ public class HandleReticleCollision : MonoBehaviour
     /// </summary>
     void OnInteractorHoverEntered(HoverEnterEventArgs args)
     {
+        if (isMotionDetectionActive) return;
+
         if (args.interactableObject == moonInteractable)
         {
             isHoveringMoonTarget = true;
@@ -119,6 +181,8 @@ public class HandleReticleCollision : MonoBehaviour
     /// </summary>
     void OnInteractorHoverExited(HoverExitEventArgs args)
     {
+        if (isMotionDetectionActive) return;
+
         if (args.interactableObject == moonInteractable)
         {
             isHoveringMoonTarget = false;
